@@ -364,6 +364,55 @@ def parse_wellfound(subject: str, text: str, at: str, email_url: str, msg_id: st
         }
         return [action]
 
+    m = re.search(r"Your application to (.+?) was (accepted|shortlisted|viewed|rejected)!?", subject, re.I)
+    if m:
+        company = norm_space(m.group(1)).strip(" .")
+        role = ""
+        rm = re.search(r"(?:Thanks for applying for the|applying for the) (.+?) role", text, re.I)
+        if rm:
+            role = _clean_role(rm.group(1))
+        word = m.group(2).lower()
+        if word == "accepted":
+            if any(term in text.lower() for term in ("assignment", "interview", "schedule")):
+                status = "interview"
+            else:
+                status = "viewed"
+        elif word == "shortlisted":
+            status = "viewed"
+        elif word == "viewed":
+            status = "viewed"
+        else:
+            status = "rejected"
+        deadline = ""
+        dm = re.search(r"Deadline:\s*(.+)", text, re.I)
+        if dm:
+            deadline = norm_space(dm.group(1)).split("\n")[0].strip()
+        if status == "interview" and "assignment" in text.lower():
+            detail = "Application accepted. Next step: short engineering assignment."
+            if deadline:
+                detail += f" Deadline: {deadline}."
+        else:
+            detail = f"{company} accepted your application." if company else "Application accepted."
+        title = "Application accepted" if status != "rejected" else "Not selected"
+        if status == "interview" and "assignment" in text.lower():
+            title = "Assignment received"
+        return [
+            {
+                "action": "status",
+                "company": company,
+                "role": role,
+                "status": status,
+                "updatedAt": at,
+                "source": "Wellfound",
+                "verifyUrl": "",
+                "emailUrl": email_url,
+                "eventType": status,
+                "eventTitle": title,
+                "detail": detail,
+                "messageId": msg_id,
+            }
+        ]
+
     m = re.search(r"An update from (.+)$", subject, re.I)
     if m and ("expired" in text.lower() or "expired" in subject.lower()):
         names = m.group(1).strip()
